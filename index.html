@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cromatógrafo de Plasma</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: monospace; }
+        canvas { display: block; }
+        #interfaz { 
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            text-align: center; color: #fff; pointer-events: none;
+        }
+        .controles {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            pointer-events: auto;
+        }
+        button { 
+            padding: 20px 40px; background: none; border: 2px solid #00FFFF; 
+            color: #00FFFF; border-radius: 50px; cursor: pointer; font-weight: bold;
+            box-shadow: 0 0 15px #00FFFF; text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="interfaz">
+        <h2 style="letter-spacing: 5px;">RESONANCIA CROMÁTICA</h2>
+        <div id="bpm-val" style="font-size: 40px; color: #FFD700;">-- BPM</div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div class="controles">
+        <button id="btn-play" onclick="iniciarCromatografo()">Activar Portal de Color</button>
+    </div>
+
+    <script>
+        let aCtx, analista, dataArray;
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        function ajustarLienzo() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.onresize = ajustarLienzo;
+        ajustarLienzo();
+
+        async function iniciarCromatografo() {
+            document.getElementById('btn-play').style.display = 'none';
+            aCtx = new (window.AudioContext || window.webkitAudioContext)();
+            
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false } });
+                const fuente = aCtx.createMediaStreamSource(stream);
+                
+                analista = aCtx.createAnalyser();
+                analista.fftSize = 256;
+                dataArray = new Uint8Array(analista.frequencyBinCount);
+                
+                // Ganancia para captar la bobina
+                const ganancia = aCtx.createGain();
+                ganancia.gain.value = 5.0;
+
+                fuente.connect(ganancia);
+                ganancia.connect(analista);
+                ganancia.connect(aCtx.destination);
+
+                dibujar();
+            } catch (e) { alert("Conecta auriculares."); }
+        }
+
+        function dibujar() {
+            requestAnimationFrame(dibujar);
+            analista.getByteFrequencyData(dataArray);
+
+            // Fondo con estela para efecto de plasma
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const centroX = canvas.width / 2;
+            const centroY = canvas.height / 2;
+
+            for (let i = 0; i < dataArray.length; i++) {
+                const valor = dataArray[i];
+                const porcentaje = valor / 255;
+                const angulo = (i * Math.PI * 2) / dataArray.length;
+                
+                // Cálculo de colores según frecuencia
+                // i bajo = rojo (corazón), i medio = verde (bobina), i alto = azul/violeta (GANS)
+                const hue = i * (360 / dataArray.length);
+                const radio = 100 + (porcentaje * 200);
+                
+                const x = centroX + Math.cos(angulo) * radio;
+                const y = centroY + Math.sin(angulo) * radio;
+
+                ctx.beginPath();
+                ctx.strokeStyle = `hsla(${hue}, 100%, 50%, ${porcentaje})`;
+                ctx.lineWidth = 2;
+                ctx.moveTo(centroX, centroY);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+
+                // Partículas de energía
+                if (valor > 200) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, valor / 20, 0, Math.PI * 2);
+                    ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.5)`;
+                    ctx.fill();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
